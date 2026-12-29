@@ -81,6 +81,11 @@ def main():
                 }
             )
 
+    # ===== الجديد: لو مفيش حتت، اطبع رسالة واخرج =====
+    if not chunks:
+        print("No chunks found. Check pages.jsonl and run app.ingest first.")
+        return
+
     with CHUNKS_FILE.open("w", encoding="utf-8") as f:
         for chunk in chunks:
             f.write(json.dumps(chunk, ensure_ascii=False) + "\n")
@@ -91,9 +96,11 @@ def main():
     print("Average length:", sum(lengths) // len(lengths), "| Max:", max(lengths))
 
     for i in (100, 700):
-        c = chunks[i]
-        print(f"\n===== {c['id']} | title: {c['title']}")
-        print(c["text"])
+        # ===== الجديد: اطبع العينة بس لو موجودة =====
+        if i < len(chunks):
+            c = chunks[i]
+            print(f"\n===== {c['id']} | title: {c['title']}")
+            print(c["text"])
 
 
 if __name__ == "__main__":
