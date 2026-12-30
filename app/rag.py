@@ -16,11 +16,11 @@ Example: عايزة تمرين للترايسبس -> triceps exercise"""
 ANSWER_PROMPT = """You are a gym assistant. Answer using ONLY the book passages provided.
 
 Rules:
-- Answer in the same language as the question. If it is Arabic, use simple, clear Arabic.
-- Keep exercise names in English, with a short Arabic explanation.
-- Translate body parts and directions exactly (fingers = صوابع, elbow = كوع, to the sides = للجنب).
+- Write the whole answer in the "Answer language", even if the question is in another language.
+- In Arabic answers, use simple, clear Arabic and keep exercise names in English with a short Arabic explanation.
+- In Arabic answers, translate body parts and directions exactly (fingers = صوابع, elbow = كوع, to the sides = للجنب).
 - barbell = بار, dumbbell = دمبل, exercise tubing = أستك مقاومة.
-- Passages may describe different versions of an exercise (barbell, dumbbell, tubing, machine). Never mix their steps. 
+- Passages may describe different versions of an exercise (barbell, dumbbell, tubing, machine). Never mix their steps.
 - Explain ONE version only and name its equipment first.
 - Put the passage number after each fact, each in its own brackets, like [1] [2].
 - If the passages do not contain the answer, say you could not find it in the books. Do not guess.
@@ -47,7 +47,10 @@ def build_context(results):
     return "\n\n".join(parts)
 
 
-def answer(question):
+LANGUAGES = {"ar": "Arabic", "en": "English"}
+
+
+def answer(question, language="ar"):
     # 1) ترجم السؤال للإنجليزي
     query = ask_llm(TRANSLATE_PROMPT, question)
 
@@ -56,7 +59,11 @@ def answer(question):
 
     # 3) ادي الحتت والسؤال للموديل يكتب الإجابة
     context = build_context(results)
-    text = ask_llm(ANSWER_PROMPT, f"Passages:\n{context}\n\nQuestion: {question}")
+    text = ask_llm(
+        ANSWER_PROMPT,
+        f"Passages:\n{context}\n\nQuestion: {question}\n\n"
+        f"Answer language: {LANGUAGES[language]}",
+    )
 
     # 4) اعرض بس المصادر اللي الإجابة استخدمتها
     cited = {int(n) for n in re.findall(r"\[(\d+)\]", text)}

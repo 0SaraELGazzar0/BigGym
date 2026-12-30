@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BigGym | اسأل عن تمرينك</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f3f5f1;
+      color: #1d2a22;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      line-height: 1.8;
+    }
+    main { max-width: 720px; margin: 0 auto; padding: 40px 20px; }
+    h1 { margin: 0; font-size: 40px; text-align: center; }
+    .intro { margin: 4px 0 24px; color: #55645a; text-align: center; }
+    #lang {
+      display: block;
+      margin-inline-start: auto;
+      padding: 4px 14px;
+      border: 1px solid #b9c5bc;
+      background: transparent;
+      color: #1f6b43;
+    }
+    form { display: flex; gap: 10px; }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 14px;
+      border: 1px solid #b9c5bc;
+      border-radius: 8px;
+      background: white;
+      font: inherit;
+    }
+    button { font: inherit; cursor: pointer; border-radius: 8px; }
+    #send {
+      padding: 0 28px;
+      border: 0;
+      background: #1f6b43;
+      color: white;
+      font-weight: bold;
+    }
+    #send:disabled { opacity: 0.6; cursor: wait; }
+    .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 28px; }
+    .examples button {
+      padding: 4px 14px;
+      border: 1px solid #b9c5bc;
+      background: transparent;
+      color: #1f6b43;
+    }
+    #result { padding: 20px; border-radius: 8px; background: white; }
+    #answer { white-space: pre-wrap; }
+    #sources { margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid #dde4de; list-style: none; color: #55645a; font-size: 14px; }
+    .note { margin-top: 24px; color: #55645a; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <button id="lang" type="button"></button>
+    <h1>BigGym</h1>
+    <p class="intro" id="intro"></p>
+
+    <form id="form">
+      <input id="question" minlength="2" maxlength="500" required>
+      <button id="send"></button>
+    </form>
+
+    <div class="examples">
+      <button type="button"></button>
+      <button type="button"></button>
+      <button type="button"></button>
+    </div>
+
+    <section id="result" aria-live="polite" hidden>
+      <div id="answer" dir="auto"></div>
+      <ul id="sources"></ul>
+    </section>
+
+    <p class="note" id="note"></p>
+  </main>
+
+  <script>
+    // كل كلام الصفحة باللغتين
+    const TEXTS = {
+      ar: {
+        title: "BigGym | اسأل عن تمرينك",
+        switchTo: "English",
+        intro: "اسأل عن أي تمرين، والإجابة من كتب التدريب برقم الصفحة.",
+        label: "السؤال",
+        placeholder: "مثلًا: ازاي اعمل سكوات صح؟",
+        send: "اسأل",
+        examples: ["عايز تمرين للترايسبس", "ارتاح قد ايه بين المجموعات؟", "ازاي احمي ضهري في الديدليفت؟"],
+        loading: "بدوّر في الكتب...",
+        invalid: "اكتب سؤال من حرفين لـ 500 حرف.",
+        busy: "الخدمة مشغولة دلوقتي، جرّب تاني بعد شوية.",
+        offline: "مش قادر أوصل للسيرفر. اتأكد إنه شغال وجرّب تاني.",
+        page: (n) => `صفحة ${n} في ملف الـ PDF`,
+        note: "المعلومات للتثقيف. لو عندك ألم أو إصابة، اسأل دكتور قبل التمرين.",
+      },
+      en: {
+        title: "BigGym | Ask about your workout",
+        switchTo: "العربية",
+        intro: "Ask about any exercise. Answers come from training books, with page numbers.",
+        label: "Question",
+        placeholder: "e.g. How do I squat correctly?",
+        send: "Ask",
+        examples: ["Give me a triceps exercise", "How long should I rest between sets?", "How do I protect my back in a deadlift?"],
+        loading: "Searching the books...",
+        invalid: "Type a question between 2 and 500 characters.",
+        busy: "The service is busy right now. Try again in a moment.",
+        offline: "Can't reach the server. Check that it is running and try again.",
+        page: (n) => `PDF page ${n}`,
+        note: "For general education. If you have pain or an injury, see a doctor before training.",
+      },
+    };
+
+    const langButton = document.getElementById("lang");
+    const exampleButtons = document.querySelectorAll(".examples button");
+    const form = document.getElementById("form");
+    const input = document.getElementById("question");
+    const send = document.getElementById("send");
+    const result = document.getElementById("result");
+    const answerBox = document.getElementById("answer");
+    const sourcesBox = document.getElementById("sources");
+
+    const bookName = (file) =>
+      file.startsWith("maran")
+        ? "Maran Illustrated Weight Training"
+        : "Delavier's Women's Strength Training Anatomy Workouts";
+
+    let lang = "ar";
+    let shownSources = [];
+
+    function showSources() {
+      sourcesBox.replaceChildren();
+      for (const s of shownSources) {
+        const item = document.createElement("li");
+        item.textContent = `[${s.number}] ${bookName(s.source)} - ${TEXTS[lang].page(s.page)}`;
+        sourcesBox.append(item);
+      }
+      sourcesBox.hidden = shownSources.length === 0;
+    }
+
+    function setLanguage(newLang) {
+      lang = newLang;
+      const t = TEXTS[lang];
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+      document.title = t.title;
+      langButton.textContent = t.switchTo;
+      document.getElementById("intro").textContent = t.intro;
+      document.getElementById("note").textContent = t.note;
+      input.placeholder = t.placeholder;
+      input.setAttribute("aria-label", t.label);
+      send.textContent = t.send;
+      exampleButtons.forEach((button, i) => (button.textContent = t.examples[i]));
+      showSources();
+    }
+
+    async function ask() {
+      send.disabled = true;
+      result.hidden = false;
+      shownSources = [];
+      showSources();
+      answerBox.textContent = TEXTS[lang].loading;
+
+      try {
+        const response = await fetch("/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: input.value.trim(), language: lang }),
+        });
+        if (!response.ok) {
+          answerBox.textContent = response.status === 422 ? TEXTS[lang].invalid : TEXTS[lang].busy;
+          return;
+        }
+
+        const data = await response.json();
+        answerBox.textContent = data.answer.replaceAll("**", "");
+        shownSources = data.sources;
+        showSources();
+      } catch {
+        answerBox.textContent = TEXTS[lang].offline;
+      } finally {
+        send.disabled = false;
+      }
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      ask();
+    });
+
+    exampleButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        if (send.disabled) return;
+        input.value = button.textContent;
+        ask();
+      });
+    });
+
+    langButton.addEventListener("click", () => setLanguage(lang === "ar" ? "en" : "ar"));
+    setLanguage("ar");
+  </script>
+</body>
+</html>
